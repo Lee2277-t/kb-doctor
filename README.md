@@ -9,6 +9,8 @@
 ```powershell
 node bin/kb-doctor.mjs --help
 node bin/kb-doctor.mjs check --root examples/demo-kb --out ../kb-report-demo --site docs/index.html --date 2026-12-09
+node bin/kb-doctor.mjs fix --root examples/demo-kb            # 打印修复计划，不改文件
+node bin/kb-doctor.mjs fix --root examples/demo-kb --write    # 真正落盘
 node --test tests/*.test.mjs
 ```
 
@@ -18,6 +20,20 @@ node --test tests/*.test.mjs
 - `--strict` 在出现 `error` 时写完产物并退出 `1`。成功退出 `0`，参数或读写错误退出 `2`。
 - `--date YYYY-MM-DD` 固定 `generatedAt` 为该日 UTC 零点。源文件及选项相同时输出可逐字节复现。不传日期时，生成时间是唯一变化项。
 
+## 自动修复
+
+`fix` 只处理可机械判断、不改变语义的规则，默认是预演，只有 `--write` 才写入文件：
+
+```powershell
+node bin/kb-doctor.mjs fix --root <知识库根>            # 计划
+node bin/kb-doctor.mjs fix --root <知识库根> --write    # 落盘
+node bin/kb-doctor.mjs fix --root <知识库根> --rules FENCE-002 --json
+```
+
+- 当前可自动修复的规则只有 `FENCE-002`：给没有语言标记的围栏补 `text`，保留围栏字符（反引号/波浪号）、缩进、引用前缀和行尾空白。
+- 换行风格原样保留（LF/CRLF）；重复执行是幂等的；计划生成后如果某行被别的进程改过，该行会跳过并报告，不会盲写。
+- 写入使用同目录临时文件替换，避免中断留下半份文件；不修改知识库以外的任何路径。
+- `HEAD-002`（多个 H1）、`HEAD-003`（章节号重复）、`DUP-001`（重复段落）需要人对内容的判断，仍然只报告、不自动改。
 ## 规则
 
 | 编号 | 严重度 | 检查内容 |
