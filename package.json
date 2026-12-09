@@ -1,0 +1,23 @@
+{
+  "name": "kb-doctor",
+  "version": "1.0.0",
+  "description": "离线检查 Markdown 知识库并生成单文件检索站",
+  "type": "module",
+  "bin": {
+    "kb-doctor": "bin/kb-doctor.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs",
+    "examples",
+    "CHANGELOG.md"
+  ],
+  "license": "MIT"
+}
