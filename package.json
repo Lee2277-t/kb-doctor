@@ -15,8 +15,8 @@
   "files": [
     "bin",
     "src",
-    "docs",
-    "examples",
+    "README.md",
+    "LICENSE",
     "CHANGELOG.md"
   ],
   "license": "MIT",
