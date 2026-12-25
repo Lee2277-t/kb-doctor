@@ -8,20 +8,22 @@ import { parseStructure } from '../src/headings.mjs';
 import { checkLinks } from '../src/links.mjs';
 import { checkIncoming, checkReferences, referenceIndex } from '../src/anchors.mjs';
 import { checkDuplicates } from '../src/dup.mjs';
-import { makeReport, reportMarkdown } from '../src/report.mjs';
+import { makeReport, reportMarkdown, reportSarif } from '../src/report.mjs';
 import { makeSite } from '../src/site.mjs';
 import { applyFixes, fixableRules, planFixes } from '../src/fix.mjs';
 
 const help = `kb-doctor · 离线知识库体检
 
 用法
-  kb-doctor check --root <知识库根> --out <输出目录> [--site <html路径>] [--json] [--strict] [--date YYYY-MM-DD]
+  kb-doctor check --root <知识库根> --out <输出目录> [--site <html路径>] [--sarif <sarif路径>] [--exclude <glob,glob>] [--json] [--strict] [--date YYYY-MM-DD]
   kb-doctor fix   --root <知识库根> [--rules <规则,规则>] [--write] [--json]
   kb-doctor --help
 
 --root    Markdown 知识库根目录
 --out     保存 report/report.json 和 report/REPORT.md 的目录
 --site    可选，生成单文件 HTML，路径相对于当前工作目录
+--sarif   可选，生成 SARIF 2.1.0 报告，供 GitHub Code Scanning 接入
+--exclude 可选，忽略的路径/glob（逗号分隔）；也会自动读取根目录 .kbdoctorignore
 --json    同步将 JSON 写入标准输出
 --strict  发现 error 时返回 1，仍写出报告
 --date    固定生成日期为当天 UTC 00:00，便于复现
@@ -69,7 +71,8 @@ async function runCheck(values) {
   const jsonFile = await outputPath(root, path.join(out, 'report', 'report.json'));
   const markdownFile = await outputPath(root, path.join(out, 'report', 'REPORT.md'));
   const siteFile = values.site ? await outputPath(root, values.site) : null;
-  const outputs = [jsonFile, markdownFile, ...(siteFile ? [siteFile] : [])];
+  const sarifFile = values.sarif ? await outputPath(root, values.sarif) : null;
+  const outputs = [jsonFile, markdownFile, ...(siteFile ? [siteFile] : []), ...(sarifFile ? [sarifFile] : [])];
   const aliases = outputs.some((target, i) => outputs.slice(0, i)
     .some((other) => inside(target, other) || inside(other, target)));
   if (aliases) throw new Error('输出文件路径互相冲突。请为 JSON、Markdown 和 HTML 使用独立的文件路径。');
@@ -81,7 +84,8 @@ async function runCheck(values) {
     if (existing && !existing.isFile()) throw new Error('输出目标已被目录或特殊文件占用。请改用普通文件路径。');
   }
 
-  const collected = await collect(root);
+  const exclude = values.exclude ? values.exclude.split(',').map((item) => item.trim()).filter(Boolean) : [];
+  const collected = await collect(root, { exclude });
   const docs = collected.docs.map(parseStructure);
   const index = referenceIndex(docs);
   const incoming = new Set();
@@ -98,6 +102,7 @@ async function runCheck(values) {
   await atomicWrite(jsonFile, json);
   await atomicWrite(markdownFile, reportMarkdown(report));
   if (siteFile) await atomicWrite(siteFile, makeSite(report));
+  if (sarifFile) await atomicWrite(sarifFile, JSON.stringify(reportSarif(report), null, 2) + '\n');
   if (values.json) process.stdout.write(json);
   else console.log(`已生成体检报告 · ${docs.length} 篇 · ${report.summary.bySeverity.total} 条发现。`);
   return values.strict && report.summary.bySeverity.error > 0 ? 1 : 0;
@@ -108,7 +113,8 @@ async function runFix(values) {
     ? values.rules.split(',').map((rule) => rule.trim()).filter(Boolean)
     : fixableRules;
   const root = await requireRoot(values.root);
-  const collected = await collect(root);
+  const exclude = values.exclude ? values.exclude.split(',').map((item) => item.trim()).filter(Boolean) : [];
+  const collected = await collect(root, { exclude });
   const docs = collected.docs.map(parseStructure);
   const fixes = planFixes(docs, { rules });
   const files = new Set(fixes.map((fix) => fix.file)).size;
@@ -154,6 +160,7 @@ async function run(args) {
         args: args.slice(1),
         options: {
           root: { type: 'string' }, out: { type: 'string' }, site: { type: 'string' },
+          sarif: { type: 'string' }, exclude: { type: 'string' },
           json: { type: 'boolean' }, strict: { type: 'boolean' }, date: { type: 'string' },
         },
       })

@@ -83,3 +83,38 @@ export function reportMarkdown(report) {
     '',
   ].join('\n');
 }
+
+export function reportSarif(report, toolVersion = '0.1.0') {
+  const levelMap = { error: 'error', warn: 'warning', info: 'note' };
+  const ruleEntries = Object.entries(report.rules ?? rules).map(([id, meta]) => ({
+    id,
+    shortDescription: { text: meta.label ?? id },
+    defaultConfiguration: { level: levelMap[meta.severity] ?? 'note' },
+  }));
+  const results = (report.findings ?? []).map((item) => ({
+    ruleId: item.rule,
+    level: levelMap[item.severity] ?? 'note',
+    message: { text: item.message },
+    locations: [{
+      physicalLocation: {
+        artifactLocation: { uri: item.file },
+        region: { startLine: Math.max(1, item.line || 1) },
+      },
+    }],
+  }));
+  return {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: {
+        driver: {
+          name: 'kb-doctor',
+          version: toolVersion,
+          informationUri: 'https://github.com/Lee2277-t/kb-doctor',
+          rules: ruleEntries,
+        },
+      },
+      results,
+    }],
+  };
+}

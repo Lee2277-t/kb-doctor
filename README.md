@@ -20,6 +20,8 @@ node --test tests/*.test.mjs
 - `--site` 生成单文件 HTML。相对路径按命令工作目录解析。页面内联样式、脚本与报告数据，提供健康分、分布图、文件明细、规则与严重度过滤、目录筛选和文件名或消息搜索。
 - `--json` 将报告 JSON 同时写到标准输出。报告用 `kb-doctor-1` schema，`root` 固定为 `.`，文件与证据位置相对知识库根目录。
 - `--strict` 在出现 `error` 时写完产物并退出 `1`。成功退出 `0`，参数或读写错误退出 `2`。
+- `--sarif <路径>` 导出 SARIF 2.1.0 报告，可接入 GitHub Code Scanning / 安全面板。
+- `--exclude <路径/glob,...>` 跳过指定子目录或文件（逗号分隔）；根目录存在 `.kbdoctorignore` 时也会自动按行读取忽略规则。
 - `--date YYYY-MM-DD` 固定 `generatedAt` 为该日 UTC 零点。源文件及选项相同时输出可逐字节复现。不传日期时，生成时间是唯一变化项。
 
 ## 自动修复

@@ -34,9 +34,49 @@ export async function outputPath(root, requested) {
   }
 }
 
-export async function collect(root) {
+function globToRegExp(pattern) {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '\0')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '[^/]')
+    .replace(/\0/g, '.*');
+  return new RegExp(`^${escaped}$`);
+}
+
+function compileIgnorePatterns(patterns = []) {
+  return patterns
+    .map((raw) => String(raw ?? '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
+    .filter((line) => line && !line.startsWith('#'))
+    .map((pat) => ({
+      raw: pat,
+      re: globToRegExp(pat),
+      prefix: pat.includes('*') || pat.includes('?') ? null : pat,
+    }));
+}
+
+async function readIgnoreFile(root) {
+  try {
+    const raw = await readFile(path.join(root, '.kbdoctorignore'), 'utf8');
+    return raw.split(/\r\n|\n|\r/);
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+function isIgnored(relPosix, matchers) {
+  for (const m of matchers) {
+    if (m.prefix && (relPosix === m.prefix || relPosix.startsWith(m.prefix + '/'))) return true;
+    if (m.re.test(relPosix)) return true;
+  }
+  return false;
+}
+
+export async function collect(root, options = {}) {
   const entries = new Set(['.']);
   const docs = [];
+  const filePatterns = options.useIgnoreFile === false ? [] : await readIgnoreFile(root);
+  const matchers = compileIgnorePatterns([...filePatterns, ...(options.exclude ?? [])]);
 
   async function visit(dir) {
     const children = await readdir(path.join(root, dir), { withFileTypes: true });
@@ -44,6 +84,7 @@ export async function collect(root) {
     for (const entry of children) {
       if (entry.name === '.git' || entry.isSymbolicLink()) continue;
       const file = path.posix.join(dir, entry.name);
+      if (matchers.length && isIgnored(file, matchers)) continue;
       if (entry.isDirectory()) {
         entries.add(file);
         await visit(file);
