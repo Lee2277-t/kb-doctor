@@ -22,6 +22,7 @@ node --test tests/*.test.mjs
 - `--strict` 在出现 `error` 时写完产物并退出 `1`。成功退出 `0`，参数或读写错误退出 `2`。
 - `--sarif <路径>` 导出 SARIF 2.1.0 报告，可接入 GitHub Code Scanning / 安全面板。
 - `--exclude <路径/glob,...>` 跳过指定子目录或文件（逗号分隔）；根目录存在 `.kbdoctorignore` 时也会自动按行读取忽略规则。
+- 仓库提供 `.pre-commit-hooks.yaml` 与 `llms.txt`，可直接接入 `pre-commit` 门禁或供 AI Agent 快速发现。
 - `--date YYYY-MM-DD` 固定 `generatedAt` 为该日 UTC 零点。源文件及选项相同时输出可逐字节复现。不传日期时，生成时间是唯一变化项。
 
 ## 自动修复

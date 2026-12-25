@@ -1,0 +1,7 @@
+- id: kb-doctor
+  name: kb-doctor (Markdown knowledge base linter)
+  description: Read-only health check for Markdown knowledge bases (broken links, references, fences, duplicates).
+  entry: node bin/kb-doctor.mjs check --root . --out .kb-doctor-report --strict
+  language: node
+  pass_filenames: false
+  always_run: true

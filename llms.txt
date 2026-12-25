@@ -1,0 +1,16 @@
+# kb-doctor
+
+> Zero-dependency Node.js (>=20) offline linter for local Markdown knowledge bases. Scans strictly read-only, writes JSON/Markdown/HTML/SARIF reports outside the vault, and supports safe idempotent `FENCE-002` auto-fixes.
+
+## Commands
+
+- `node bin/kb-doctor.mjs check --root <vault> --out <out-dir> [--site <html-path>] [--sarif <sarif-path>] [--exclude <glob,glob>] [--json] [--strict] [--date YYYY-MM-DD]`
+- `node bin/kb-doctor.mjs fix --root <vault> [--rules FENCE-002] [--write] [--json]`
+- `node --test tests/*.test.mjs` — Run regression tests (46/46 passing).
+
+## Key Behaviors
+
+- Honors `.kbdoctorignore` inside `--root` plus `--exclude` CLI globs.
+- `--strict` exits `1` on errors while still writing reports; usage/IO errors exit `2`.
+- `--date YYYY-MM-DD` produces byte-reproducible output.
+- `--sarif` exports SARIF 2.1.0 for GitHub Code Scanning / Security dashboards.
