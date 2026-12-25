@@ -84,7 +84,7 @@ export function reportMarkdown(report) {
   ].join('\n');
 }
 
-export function reportSarif(report, toolVersion = '0.1.0') {
+export function reportSarif(report, toolVersion = '1.2.0') {
   const levelMap = { error: 'error', warn: 'warning', info: 'note' };
   const ruleEntries = Object.entries(report.rules ?? rules).map(([id, meta]) => ({
     id,
