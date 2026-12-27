@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { inside } from './collect.mjs';
+import { atomicWrite } from './write.mjs';
 
 // Only rules whose fix is mechanical, local and semantics-preserving belong here.
 // HEAD-002 (demote extra H1), HEAD-003 (renumber sections) and DUP-001 need a
@@ -16,6 +17,8 @@ export function planFixes(docs, options = {}) {
   const allowed = new Set(selected);
   const fixes = [];
   for (const doc of docs) {
+    // Never re-encode damaged source text as a side effect of a fence fix.
+    if (doc.validUtf8 === false) continue;
     for (const item of doc.findings ?? []) {
       if (!allowed.has(item.rule)) continue;
       const after = item.rule === 'FENCE-002'
@@ -38,7 +41,7 @@ export function fenceLanguage(line) {
   return `${match[1]}${match[2]} text${match[3]}`;
 }
 
-// Apply planned fixes file by file. Each file is read once, edited line-wise and
+// Apply planned fixes file by file. Each file is edited line-wise, rechecked, then
 // replaced through a same-directory temporary file, so a crash cannot leave a
 // half-written document behind. The original line ending is preserved; a line
 // whose content changed since planning is reported as stale and skipped.
@@ -50,35 +53,42 @@ export async function applyFixes(root, fixes) {
   }
   const written = [];
   const stale = [];
+  const realRoot = await realpath(root);
   for (const [file, items] of byFile) {
-    const target = path.join(root, file);
-    const raw = await readFile(target, 'utf8');
-    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-    const lines = raw.split(/\r\n|\n|\r/u);
+    const target = path.resolve(realRoot, file);
+    const markStale = () => stale.push(...items.map(({ line, rule }) => ({ file, line, rule })));
+    if (!inside(realRoot, target)) { markStale(); continue; }
+    const meta = await lstat(target);
+    if (!meta.isFile() || !inside(realRoot, await realpath(target))) { markStale(); continue; }
+    const bytes = await readFile(target);
+    let raw;
+    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      markStale();
+      continue;
+    }
+    const bom = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? '\uFEFF' : '';
+    // Keep every original line separator, even in mixed CRLF/LF/CR files.
+    const lines = raw.split(/(\r\n|\n|\r)/u);
     let changed = 0;
     for (const item of items) {
-      if (lines[item.line - 1] !== item.before) {
+      const index = (item.line - 1) * 2;
+      if (lines[index] !== item.before) {
         stale.push({ file, line: item.line, rule: item.rule });
         continue;
       }
-      lines[item.line - 1] = item.after;
+      lines[index] = item.after;
       changed += 1;
     }
     if (!changed) continue;
-    await atomicWrite(target, lines.join(eol));
+    const current = await lstat(target);
+    if (!current.isFile() || !inside(realRoot, await realpath(target)) || !(await readFile(target)).equals(bytes)) {
+      markStale();
+      continue;
+    }
+    await atomicWrite(target, bom + lines.join(''));
     written.push({ file, changes: changed });
   }
   return { written, stale };
-}
-
-async function atomicWrite(filename, contents) {
-  const dir = path.dirname(filename);
-  await mkdir(dir, { recursive: true });
-  const temp = path.join(dir, `.kb-doctor-fix-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temp, contents, { encoding: 'utf8', flag: 'wx' });
-    await rename(temp, filename);
-  } finally {
-    await rm(temp, { force: true });
-  }
 }

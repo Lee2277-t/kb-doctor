@@ -102,3 +102,21 @@ test('fix 不改没有发现围栏问题的文件', () => {
   assert.equal(readFileSync(join(root, 'e.md'), 'utf8'), before);
   assert.match(result.stdout, /没有可自动修复的发现/);
 });
+
+test('fix 不重编码非法 UTF-8 文件', () => {
+  const raw = Buffer.concat([Buffer.from('# A\n\n'+fence+'\n'), Buffer.from([0xff]), Buffer.from('\n'+fence+'\n')]);
+  const root = fixture('invalid-utf8', { 'a.md': raw });
+  const result = run(['fix', '--root', root, '--write']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readFileSync(join(root, 'a.md')), raw);
+});
+
+test('fix 仅改变围栏行，保留 BOM 和逐个 CRLF/LF/CR', () => {
+  const raw = '\uFEFF' + fence + '\r\nbody\n' + fence + '\r\n';
+  const mixed = '# B\r\n\n' + tilde + '\rbody\n' + tilde + '\r\n';
+  const root = fixture('mixed-eol-bom', { 'a.md': raw, 'b.md': mixed });
+  const result = run(['fix', '--root', root, '--write']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(root, 'a.md'), 'utf8'), raw.replace(fence, fence + ' text'));
+  assert.equal(readFileSync(join(root, 'b.md'), 'utf8'), mixed.replace(tilde, tilde + ' text'));
+});

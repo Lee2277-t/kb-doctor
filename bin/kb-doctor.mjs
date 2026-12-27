@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { collect, checkText, inside, outputPath } from '../src/collect.mjs';
 import { parseStructure } from '../src/headings.mjs';
@@ -11,6 +10,7 @@ import { checkDuplicates } from '../src/dup.mjs';
 import { makeReport, reportMarkdown, reportSarif } from '../src/report.mjs';
 import { makeSite } from '../src/site.mjs';
 import { applyFixes, fixableRules, planFixes } from '../src/fix.mjs';
+import { atomicWrite } from '../src/write.mjs';
 
 const help = `kb-doctor · 离线知识库体检
 
@@ -34,19 +34,6 @@ fix 选项
 --json    把修复计划写成 JSON 输出
 
 退出码 0 表示完成，1 表示严格模式发现错误，2 表示用法或执行错误。`;
-
-async function atomicWrite(filename, contents) {
-  const dir = path.dirname(filename);
-  await mkdir(dir, { recursive: true });
-  const temp = path.join(dir, '.kb-doctor-' + randomUUID() + '.tmp');
-  // 用同目录临时文件替换，避免半份报告，也避免覆盖目标硬链接的原始内容。
-  try {
-    await writeFile(temp, contents, { encoding: 'utf8', flag: 'wx' });
-    await rename(temp, filename);
-  } finally {
-    await rm(temp, { force: true });
-  }
-}
 
 async function requireRoot(requested) {
   const root = await realpath(requested ?? '').catch(() => null);
